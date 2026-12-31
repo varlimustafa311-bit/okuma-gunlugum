@@ -1,0 +1,1044 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Okuma Günlüğüm</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,500;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Syne:wght@600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  
+  <style>
+    :root {
+      --bg-base: #0E0D11;
+      --surface: rgba(25, 23, 30, 0.72);
+      --surface-solid: #19171E;
+      --surface-hover: rgba(38, 34, 46, 0.85);
+      --text-primary: #F7F5F2;
+      --text-secondary: #B9B3C2;
+      --text-muted: #7F7889;
+      --accent: #E8A84B;
+      --accent-2: #FF7E5F;
+      --accent-soft: rgba(232, 168, 75, 0.14);
+      --danger: #F06262;
+      --success: #4ECDC4;
+      --border: rgba(255, 255, 255, 0.09);
+      --border-glow: rgba(232, 168, 75, 0.4);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background-color: var(--bg-base);
+      background-image:
+        radial-gradient(circle at 12% 18%, rgba(232, 168, 75, 0.11) 0%, transparent 42%),
+        radial-gradient(circle at 88% 12%, rgba(92, 122, 234, 0.10) 0%, transparent 40%),
+        radial-gradient(circle at 50% 90%, rgba(255, 126, 95, 0.07) 0%, transparent 45%),
+        radial-gradient(rgba(255, 255, 255, 0.085) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 100% 100%, 24px 24px;
+      background-attachment: fixed;
+      color: var(--text-primary);
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      line-height: 1.7;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      padding-top: 84px;
+    }
+
+    /* TEK SATIR SABİT NAVBAR */
+    .navbar {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      height: 76px;
+      background: rgba(14, 13, 17, 0.88);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 1.25rem;
+      gap: 0.75rem;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+      z-index: 100;
+    }
+    .navbar::-webkit-scrollbar { display: none; }
+
+    .nav-left, .nav-right {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      flex-wrap: nowrap;
+      flex-shrink: 0;
+    }
+
+    .hamburger-btn {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text-primary);
+      width: 44px; height: 44px;
+      border-radius: 12px;
+      font-size: 1.3rem;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .hamburger-btn:hover { border-color: var(--border-glow); background: var(--surface-hover); }
+
+    .nav-brand {
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      font-size: 1.35rem;
+      white-space: nowrap;
+      cursor: pointer;
+      background: linear-gradient(90deg, #F7F5F2, #E8A84B);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .nav-btn {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text-primary);
+      padding: 0.56rem 1.05rem;
+      border-radius: 10px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      white-space: nowrap;
+      flex-shrink: 0;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .nav-btn:hover { background: var(--surface-hover); border-color: rgba(255,255,255,0.25); }
+    .nav-btn.active-tab { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+    .nav-btn.primary { background: linear-gradient(135deg, var(--accent), var(--accent-2)); border: none; color: #121014; }
+    .nav-btn.admin-badge { border-color: var(--success); color: var(--success); background: rgba(78, 205, 196, 0.1); }
+
+    /* YAN MENÜ */
+    .sidebar-overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.65); backdrop-filter: blur(4px); display: none; z-index: 200; }
+    .sidebar-overlay.open { display: block; }
+    .sidebar {
+      position: fixed; top: 0; left: -310px; width: 290px; max-width: 86vw; height: 100vh;
+      background: #141219; border-right: 1px solid var(--border); z-index: 201;
+      transition: left 0.28s ease; display: flex; flex-direction: column; padding: 1.5rem 1rem;
+    }
+    .sidebar.open { left: 0; }
+    .sidebar-header { display: flex; justify-content: space-between; align-items: center; padding: 0 0.5rem 1rem; border-bottom: 1px solid var(--border); margin-bottom: 1rem; }
+    .sidebar-title { font-family: 'Syne', sans-serif; font-weight: 700; font-size: 1.15rem; }
+    .close-icon { background: none; border: none; color: var(--text-muted); font-size: 1.6rem; cursor: pointer; }
+    .sidebar-section-label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 1px; color: var(--text-muted); padding: 0.5rem 0.75rem 0.3rem; }
+    .sidebar-list { list-style: none; overflow-y: auto; display: flex; flex-direction: column; gap: 0.35rem; }
+    .sidebar-item { padding: 0.65rem 0.85rem; border-radius: 10px; cursor: pointer; color: var(--text-secondary); font-size: 0.92rem; display: flex; flex-direction: column; }
+    .sidebar-item:hover, .sidebar-item.active { background: var(--surface-hover); color: var(--text-primary); }
+    .sidebar-item.active { border-left: 3px solid var(--accent); background: var(--accent-soft); }
+    .sidebar-item small { color: var(--text-muted); font-size: 0.78rem; }
+
+    /* ANA İÇERİK */
+    .container { max-width: 980px; width: 100%; margin: 0 auto; padding: 2rem 1.5rem; flex: 1; }
+    .breadcrumb { display: flex; align-items: center; gap: 0.6rem; font-size: 0.88rem; color: var(--text-muted); margin-bottom: 2rem; }
+    .breadcrumb button { background: none; border: none; color: var(--text-secondary); font-family: inherit; font-size: inherit; cursor: pointer; }
+    .breadcrumb button:hover { color: var(--accent); }
+    .eyebrow { display: inline-flex; align-items: center; gap: 0.7rem; font-size: 0.82rem; font-weight: 600; text-transform: uppercase; letter-spacing: 1.2px; color: var(--accent); margin-bottom: 0.8rem; }
+    .eyebrow::before { content: ""; display: inline-block; width: 26px; height: 2px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
+    .page-title { font-family: 'Syne', sans-serif; font-size: clamp(2.4rem, 5vw, 3.5rem); font-weight: 800; line-height: 1.08; margin-bottom: 1rem; }
+
+    .hero-quote {
+      background: linear-gradient(135deg, rgba(232, 168, 75, 0.1), rgba(25, 23, 30, 0.75));
+      border: 1px solid var(--border-glow);
+      border-left: 4px solid var(--accent);
+      border-radius: 0 14px 14px 0;
+      padding: 1.4rem 1.8rem;
+      margin: 1.2rem 0 2.5rem;
+      max-width: 740px;
+    }
+    .hero-quote p { font-family: 'Lora', serif; font-style: italic; font-size: 1.18rem; color: var(--text-primary); }
+    .db-status { font-size: 0.78rem; color: var(--text-muted); margin-top: 0.5rem; display: inline-block; }
+
+    /* ŞU ANDA OKUYORUM ROZETİ */
+    .reading-badge {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      background: rgba(14, 13, 17, 0.85);
+      border: 1px solid var(--accent);
+      color: var(--accent);
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 0.28rem 0.6rem;
+      border-radius: 20px;
+      backdrop-filter: blur(6px);
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      z-index: 2;
+    }
+    .reading-badge::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      display: inline-block;
+    }
+
+    /* KİTAP KARTLARI */
+    .books-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 1.8rem; }
+    .book-card { background: var(--surface); backdrop-filter: blur(8px); border: 1px solid var(--border); border-radius: 14px; padding: 1rem; cursor: pointer; transition: all 0.25s ease; }
+    .book-card:hover { transform: translateY(-5px); background: var(--surface-hover); border-color: var(--border-glow); }
+    .card-cover { position: relative; width: 100%; aspect-ratio: 2 / 3; border-radius: 10px; background: linear-gradient(145deg, #24212C, #191720); margin-bottom: 1rem; overflow: hidden; display: flex; align-items: center; justify-content: center; text-align: center; padding: 1rem; font-family: 'Syne', sans-serif; font-weight: 700; color: var(--text-secondary); }
+    .card-cover img { width: 100%; height: 100%; object-fit: cover; }
+    .card-title { font-family: 'Syne', sans-serif; font-weight: 700; font-size: 1.08rem; margin-bottom: 0.2rem; }
+    .card-author { font-size: 0.85rem; color: var(--text-muted); }
+
+    /* DETAY, TAKVİM & YÖNETİCİ PANELİ */
+    #detail-view, #calendar-view, #admin-view { display: none; }
+    .detail-cover { position: relative; width: 240px; max-width: 100%; aspect-ratio: 2 / 3; border-radius: 12px; overflow: hidden; box-shadow: 0 22px 45px rgba(0,0,0,0.6); border: 1px solid var(--border); margin-bottom: 2.2rem; background: #1E1C25; display: flex; align-items: center; justify-content: center; text-align: center; padding: 1.5rem; font-family: 'Syne', sans-serif; }
+    .detail-cover img { width: 100%; height: 100%; object-fit: cover; }
+    .detail-title { font-family: 'Syne', sans-serif; font-size: clamp(2.3rem, 5.5vw, 3.6rem); font-weight: 800; line-height: 1.08; margin-bottom: 1.3rem; }
+    .detail-lead { font-family: 'Lora', serif; font-size: 1.25rem; color: var(--text-secondary); margin-bottom: 2.8rem; max-width: 720px; }
+    .detail-sections { border-top: 1px solid var(--border); padding-top: 2.4rem; display: grid; gap: 2rem; }
+    .detail-block h3 { font-family: 'Syne', sans-serif; font-size: 0.9rem; text-transform: uppercase; letter-spacing: 1px; color: var(--accent); margin-bottom: 0.7rem; }
+    .detail-block p { font-family: 'Lora', serif; font-size: 1.08rem; color: var(--text-secondary); white-space: pre-line; }
+    .takeaway-card { background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--accent); padding: 1.8rem; border-radius: 0 14px 14px 0; }
+    .back-btn { margin-top: 2.8rem; background: var(--surface); border: 1px solid var(--border); color: var(--text-primary); padding: 0.65rem 1.2rem; border-radius: 10px; cursor: pointer; }
+
+    /* TAKVİM */
+    .cal-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin: 2rem 0 1.8rem; }
+    .stat-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 1.2rem 1.4rem; }
+    .stat-label { font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; }
+    .stat-value { font-family: 'Syne', sans-serif; font-size: 2rem; font-weight: 800; color: var(--accent); }
+    .calendar-wrapper { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 1.5rem; }
+    .cal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; }
+    .cal-month-title { font-family: 'Syne', sans-serif; font-size: 1.5rem; font-weight: 700; }
+    .cal-weekdays { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-size: 0.78rem; color: var(--text-muted); margin-bottom: 0.7rem; }
+    .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 0.55rem; }
+    .cal-day { min-height: 78px; background: rgba(14, 13, 17, 0.55); border: 1px solid var(--border); border-radius: 10px; padding: 0.55rem; cursor: pointer; display: flex; flex-direction: column; justify-content: space-between; }
+    .cal-day.empty { background: transparent; border: none; cursor: default; }
+    .cal-day.has-log { background: var(--accent-soft); border-color: rgba(232, 168, 75, 0.55); }
+    .cal-day-num { font-size: 0.85rem; font-weight: 600; color: var(--text-secondary); }
+    .cal-pages-badge { font-size: 0.76rem; font-weight: 700; color: #141215; background: linear-gradient(135deg, var(--accent), var(--accent-2)); padding: 0.2rem 0.45rem; border-radius: 6px; align-self: flex-start; }
+
+    /* YÖNETİCİ PANELİ */
+    .admin-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 1.5rem; margin-bottom: 1.8rem; }
+    .admin-card h3 { font-family: 'Syne', sans-serif; font-size: 1.2rem; margin-bottom: 1rem; color: var(--accent); }
+    .admin-table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+    .admin-table th, .admin-table td { text-align: left; padding: 0.75rem; border-bottom: 1px solid var(--border); }
+    .admin-table th { color: var(--text-muted); font-weight: 600; text-transform: uppercase; font-size: 0.78rem; }
+    .role-pill { padding: 0.2rem 0.6rem; border-radius: 20px; font-size: 0.75rem; font-weight: 700; }
+    .role-admin { background: rgba(78, 205, 196, 0.15); color: var(--success); }
+    .role-user { background: var(--accent-soft); color: var(--accent); }
+
+    /* MODALLAR */
+    .modal-overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.75); backdrop-filter: blur(5px); display: none; align-items: center; justify-content: center; padding: 1rem; z-index: 300; }
+    .modal-overlay.open { display: flex; }
+    .modal-box { background: var(--surface-solid); border: 1px solid var(--border); border-radius: 16px; width: 100%; max-width: 540px; max-height: 90vh; overflow-y: auto; padding: 2rem; }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; }
+    .modal-header h2 { font-family: 'Syne', sans-serif; font-size: 1.45rem; }
+    .form-group { margin-bottom: 1.15rem; }
+    .form-group label { display: block; font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 0.4rem; }
+    .form-group input[type="text"], .form-group input[type="url"], .form-group input[type="email"], .form-group input[type="password"], .form-group input[type="number"], .form-group textarea {
+      width: 100%; background: var(--bg-base); border: 1px solid var(--border); border-radius: 10px; padding: 0.72rem 0.9rem; color: var(--text-primary); font-family: inherit;
+    }
+    .form-group textarea { min-height: 90px; resize: vertical; }
+    .checkbox-row { display: flex; align-items: center; gap: 0.6rem; cursor: pointer; font-size: 0.92rem; color: var(--text-primary); }
+    .checkbox-row input { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; }
+    .cover-upload-row { display: flex; gap: 1rem; align-items: center; }
+    .cover-preview { width: 64px; height: 96px; border-radius: 8px; background: var(--bg-base); border: 1px dashed var(--border); overflow: hidden; display: flex; align-items: center; justify-content: center; font-size: 0.7rem; color: var(--text-muted); }
+    .cover-preview img { width: 100%; height: 100%; object-fit: cover; }
+    .modal-actions { display: flex; justify-content: space-between; align-items: center; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--border); }
+    .btn-danger { background: transparent; border: 1px solid var(--danger); color: var(--danger); padding: 0.45rem 0.85rem; border-radius: 8px; cursor: pointer; font-size: 0.85rem; }
+
+    .auth-tabs { display: flex; gap: 0.5rem; margin-bottom: 1.2rem; }
+    .auth-tab { flex: 1; padding: 0.6rem; border-radius: 10px; border: 1px solid var(--border); background: transparent; color: var(--text-secondary); cursor: pointer; font-weight: 600; }
+    .auth-tab.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+    .auth-msg { font-size: 0.85rem; margin-top: 0.6rem; color: var(--danger); }
+
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 2rem 1.5rem;
+      text-align: center;
+      margin-top: 4rem;
+      color: var(--text-secondary);
+      font-family: 'Lora', serif;
+      font-size: 1.05rem;
+      font-style: italic;
+      letter-spacing: 0.5px;
+    }
+
+    @media (max-width: 720px) {
+      body { padding-top: 76px; }
+      .navbar { height: 68px; padding: 0 0.75rem; }
+      .nav-brand { font-size: 1.05rem; }
+      .nav-btn { padding: 0.45rem 0.7rem; font-size: 0.8rem; }
+    }
+  </style>
+</head>
+<body>
+
+  <header class="navbar">
+    <div class="nav-left">
+      <button class="hamburger-btn" onclick="toggleSidebar()" title="Menü">☰</button>
+      <div class="nav-brand" onclick="showLibrary()">Okuma Günlüğüm</div>
+    </div>
+    <div class="nav-right">
+      <button class="nav-btn" id="nav-cal-btn" onclick="showCalendar()">Takvim</button>
+      <button class="nav-btn admin-badge" id="nav-admin-btn" onclick="showAdminPanel()" style="display: none;">Yönetici</button>
+      <button class="nav-btn" id="nav-edit-btn" onclick="openEditCurrentBook()" style="display: none;">Düzenle</button>
+      <button class="nav-btn" id="nav-auth-btn" onclick="openAuthModal()">Üyelik / Giriş</button>
+      <button class="nav-btn primary" onclick="openAddModal()">+ Kitap Ekle</button>
+    </div>
+  </header>
+
+  <div class="sidebar-overlay" id="sidebar-overlay" onclick="toggleSidebar()"></div>
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-header">
+      <span class="sidebar-title">Menü</span>
+      <button class="close-icon" onclick="toggleSidebar()">&times;</button>
+    </div>
+    <div class="sidebar-section-label">Görünümler</div>
+    <ul class="sidebar-list" style="margin-bottom: 1rem;">
+      <li class="sidebar-item" onclick="showLibrary(); toggleSidebar();"><span>📚 Ana Sayfa / Kitaplar</span></li>
+      <li class="sidebar-item" onclick="showCalendar(); toggleSidebar();"><span>📅 Okuma Takvimi</span></li>
+      <li class="sidebar-item" id="sidebar-admin-item" onclick="showAdminPanel(); toggleSidebar();" style="display:none;"><span>🛡️ Yönetici Paneli</span></li>
+    </ul>
+    <div class="sidebar-section-label">Eklenen Kitaplar</div>
+    <ul class="sidebar-list" id="sidebar-list"></ul>
+  </aside>
+
+  <div class="container">
+    <nav class="breadcrumb">
+      <button onclick="showLibrary()">Ana Sayfa</button>
+      <span>›</span>
+      <button onclick="showLibrary()">Kitaplar</button>
+      <span id="bc-sep" style="display:none;">›</span>
+      <span id="bc-name" style="color: var(--text-primary); display:none;"></span>
+    </nav>
+
+    <section id="library-view">
+      <div class="eyebrow">Kişisel Arşiv</div>
+      <h1 class="page-title">Kitaplar</h1>
+
+      <blockquote class="hero-quote">
+        <p>“Her kitap insanın zihnine yeni bir pencere açar; okudukça yalnızca başkalarının hikayelerini değil, kendi bakış açını da büyütürsün.”</p>
+        <span class="db-status" id="db-status">Veritabanı durumu kontrol ediliyor...</span>
+      </blockquote>
+
+      <div class="books-grid" id="books-grid"></div>
+    </section>
+
+    <section id="detail-view">
+      <div class="detail-cover" id="detail-cover"></div>
+      <div class="eyebrow">Kitap</div>
+      <h1 class="detail-title" id="detail-title"></h1>
+      <p class="detail-lead" id="detail-lead"></p>
+
+      <div class="detail-sections">
+        <div class="detail-block">
+          <h3>Resmi Özet & Açıklama</h3>
+          <p id="detail-summary"></p>
+        </div>
+        <div class="detail-block takeaway-card">
+          <h3>Bana Ne Kattı?</h3>
+          <p id="detail-takeaway"></p>
+        </div>
+      </div>
+
+      <button class="back-btn" onclick="showLibrary()">← Tüm Kitaplara Dön</button>
+    </section>
+
+    <section id="calendar-view">
+      <div class="eyebrow">Okuma Takibi</div>
+      <h1 class="page-title">Okuma Takvimi</h1>
+      <div class="cal-stats">
+        <div class="stat-card"><div class="stat-label">Bu Ay Toplam</div><div class="stat-value" id="stat-month-pages">0 sf</div></div>
+        <div class="stat-card"><div class="stat-label">Okuma Yapılan Gün</div><div class="stat-value" id="stat-active-days">0 gün</div></div>
+      </div>
+      <div class="calendar-wrapper">
+        <div class="cal-header">
+          <button class="nav-btn" onclick="changeMonth(-1)">← Önceki</button>
+          <div class="cal-month-title" id="cal-month-title">Ocak 2027</div>
+          <button class="nav-btn" onclick="changeMonth(1)">Sonraki →</button>
+        </div>
+        <div class="cal-weekdays"><div>Pzt</div><div>Sal</div><div>Çar</div><div>Per</div><div>Cum</div><div>Cmt</div><div>Paz</div></div>
+        <div class="cal-grid" id="cal-grid"></div>
+      </div>
+    </section>
+
+    <section id="admin-view">
+      <div class="eyebrow">Yönetim</div>
+      <h1 class="page-title">Yönetici Paneli</h1>
+      <div class="cal-stats">
+        <div class="stat-card"><div class="stat-label">Toplam Kitap</div><div class="stat-value" id="admin-book-count">0</div></div>
+        <div class="stat-card"><div class="stat-label">Kayıtlı Üye</div><div class="stat-value" id="admin-user-count">0</div></div>
+      </div>
+      <div class="admin-card">
+        <h3>Kitap Yönetimi</h3>
+        <div style="overflow-x:auto;">
+          <table class="admin-table">
+            <thead><tr><th>Kitap Adı</th><th>Yazar</th><th>Durum</th><th>İşlem</th></tr></thead>
+            <tbody id="admin-books-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="admin-card">
+        <h3>Üye Yönetimi</h3>
+        <div style="overflow-x:auto;">
+          <table class="admin-table">
+            <thead><tr><th>Ad Soyad</th><th>E-posta</th><th>Rol</th><th>İşlem</th></tr></thead>
+            <tbody id="admin-users-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <footer><em>Mustafa Varlı</em></footer>
+
+  <!-- ÜYELİK / GİRİŞ MODALI -->
+  <div class="modal-overlay" id="auth-modal">
+    <div class="modal-box" style="max-width:440px;">
+      <div class="modal-header">
+        <h2>Üyelik Paneli</h2>
+        <button class="close-icon" onclick="closeAuthModal()">&times;</button>
+      </div>
+
+      <div id="auth-logged-out-view">
+        <div class="auth-tabs">
+          <button class="auth-tab active" id="tab-login" onclick="switchAuthTab('login')">Giriş Yap</button>
+          <button class="auth-tab" id="tab-register" onclick="switchAuthTab('register')">Kayıt Ol</button>
+        </div>
+
+        <form onsubmit="handleAuthSubmit(event)">
+          <div class="form-group" id="auth-name-group" style="display:none;">
+            <label>Ad Soyad</label>
+            <input type="text" id="auth-name" placeholder="Adın Soyadın">
+          </div>
+          <div class="form-group">
+            <label>E-posta</label>
+            <input type="email" id="auth-email" required placeholder="E-posta adresin">
+          </div>
+          <div class="form-group">
+            <label>Şifre</label>
+            <input type="password" id="auth-password" required placeholder="••••••">
+          </div>
+          <div class="auth-msg" id="auth-msg"></div>
+          <div class="modal-actions" style="justify-content:flex-end;">
+            <button type="submit" class="nav-btn primary" id="auth-submit-btn">Giriş Yap</button>
+          </div>
+        </form>
+      </div>
+
+      <div id="auth-logged-in-view" style="display:none;">
+        <p style="margin-bottom:0.6rem;">Hesap: <strong id="profile-name"></strong></p>
+        <p style="font-size:0.9rem; color:var(--text-secondary); margin-bottom:1.2rem;">
+          E-posta: <span id="profile-email"></span><br>
+          Rol: <span id="profile-role" class="role-pill"></span>
+        </p>
+        <div class="modal-actions">
+          <button type="button" class="nav-btn admin-badge" id="profile-admin-shortcut" onclick="closeAuthModal(); showAdminPanel();" style="display:none;">Yönetici Paneline Git</button>
+          <button type="button" class="btn-danger" onclick="logout()" style="margin-left:auto;">Çıkış Yap</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- KİTAP EKLE / DÜZENLE MODALI -->
+  <div class="modal-overlay" id="form-modal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h2 id="form-title">Yeni Kitap Ekle</h2>
+        <button class="close-icon" onclick="closeFormModal()">&times;</button>
+      </div>
+      <form id="book-form" onsubmit="saveBook(event)">
+        <input type="hidden" id="edit-id" value="">
+        <div class="form-group">
+          <label>Kitap Kapağı</label>
+          <div class="cover-upload-row">
+            <div class="cover-preview" id="cover-preview">Önizleme</div>
+            <div style="flex:1; display:flex; flex-direction:column; gap:0.5rem;">
+              <input type="file" id="cover-file" accept="image/*" onchange="handleFileSelect(event)">
+              <input type="url" id="cover-url" placeholder="veya https://... resim linki" oninput="handleUrlPreview()">
+            </div>
+          </div>
+        </div>
+        <div class="form-group"><label>Kitap Adı *</label><input type="text" id="book-title" required></div>
+        <div class="form-group"><label>Yazar *</label><input type="text" id="book-author" required></div>
+        <div class="form-group">
+          <label class="checkbox-row">
+            <input type="checkbox" id="book-is-reading">
+            <span>Şu anda okuyorum (Kitabın üstünde gösterilir)</span>
+          </label>
+        </div>
+        <div class="form-group"><label>Kısa Giriş Cümlesi</label><textarea id="book-lead"></textarea></div>
+        <div class="form-group"><label>Resmi Özet & Açıklama</label><textarea id="book-summary"></textarea></div>
+        <div class="form-group"><label>Bana Ne Kattı?</label><textarea id="book-takeaway"></textarea></div>
+        <div class="modal-actions">
+          <button type="button" class="btn-danger" id="delete-btn" onclick="deleteCurrentBook()" style="display:none;">Sil</button>
+          <div style="display:flex; gap:0.6rem; margin-left:auto;">
+            <button type="button" class="nav-btn" onclick="closeFormModal()">İptal</button>
+            <button type="submit" class="nav-btn primary">Kaydet</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- GÜNLÜK OKUMA MODALI -->
+  <div class="modal-overlay" id="log-modal">
+    <div class="modal-box" style="max-width:400px;">
+      <div class="modal-header">
+        <h2 id="log-modal-title"></h2>
+        <button class="close-icon" onclick="closeLogModal()">&times;</button>
+      </div>
+      <form onsubmit="saveDayLog(event)">
+        <div class="form-group"><label>Bugün Kaç Sayfa Okudun?</label><input type="number" id="log-pages" min="0" required></div>
+        <div class="form-group"><label>Kısa Not (İsteğe bağlı)</label><input type="text" id="log-note"></div>
+        <div class="modal-actions">
+          <button type="button" class="btn-danger" id="log-delete-btn" onclick="deleteDayLog()" style="display:none;">Kaydı Sil</button>
+          <div style="display:flex; gap:0.6rem; margin-left:auto;">
+            <button type="button" class="nav-btn" onclick="closeLogModal()">İptal</button>
+            <button type="submit" class="nav-btn primary">Kaydet</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    // SUPABASE BAĞLANTI BİLGİLERİ
+    const SUPABASE_URL = "https://nwweguooaqtxihpqmqdf.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_YpjgP6g9VAHi6DUIULLTpQ_tXSiMlqM";
+    const isSupabaseConfigured = SUPABASE_URL.startsWith("https://") && !SUPABASE_ANON_KEY.includes("BURAYA_");
+    const db = isSupabaseConfigured ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+
+    const BOOKS_KEY = 'mustafa_kitaplar_v5';
+    const LOGS_KEY = 'mustafa_okuma_takvimi_v4';
+    const USERS_KEY = 'mustafa_uyeler_v2';
+    const SESSION_KEY = 'mustafa_aktif_uye_v2';
+
+    const defaultBooks = [
+      {
+        id: 1,
+        title: "Otostopçunun Galaksi Rehberi",
+        author: "Douglas Adams",
+        cover_url: "",
+        is_reading: true,
+        lead: "Douglas Adams’ın mizahi bilimkurgu klasiği; uzay, varoluş ve evrenin anlamı gibi büyük soruları absürt bir komediyle ele alır.",
+        summary: "Sıradan bir İngiliz olan Arthur Dent, evinin yıkılacağı gün aslında Dünya'nın da bir uzay otoyolu inşaatı için yok edileceğini öğrenir.",
+        takeaway: "Hayatı ve evreni gereğinden fazla ciddiye almamayı, en karmaşık sorunlara bile mizahla yaklaşabileceğimi hatırlattı."
+      }
+    ];
+
+    let books = [];
+    let readingLogs = {};
+    let profilesList = [];
+    let currentUser = null;
+    let authMode = 'login';
+    let currentBookId = null;
+    let uploadedCoverBase64 = "";
+    let calYear = 2027, calMonth = 0, selectedDateKey = null;
+    const monthNames = ["Ocak","Şubat","Mart","Nisan","Mayıs","Haziran","Temmuz","Ağustos","Eylül","Ekim","Kasım","Aralık"];
+
+    function normalizeRole(role) {
+      return (role || 'user').toString().trim().toLowerCase() === 'admin' ? 'admin' : 'user';
+    }
+
+    function resolveDisplayName(fullName, authUser) {
+      const cleanProfileName = (fullName || '').trim();
+      if (cleanProfileName) return cleanProfileName;
+      const metaName = (authUser?.user_metadata?.full_name || '').trim();
+      if (metaName) return metaName;
+      return 'Üye';
+    }
+
+    async function loadInitialData() {
+      const statusEl = document.getElementById('db-status');
+      if (db) {
+        statusEl.textContent = "🟢 Supabase veritabanına bağlı";
+        const { data: { session } } = await db.auth.getSession();
+        if (session?.user) await loadUserProfile(session.user);
+
+        db.auth.onAuthStateChange(async (_event, nextSession) => {
+          if (nextSession?.user) {
+            await loadUserProfile(nextSession.user);
+          } else {
+            currentUser = null;
+          }
+          updateAuthUI();
+          if (document.getElementById('auth-modal').classList.contains('open')) {
+            openAuthModal();
+          }
+        });
+
+        const { data: bData } = await db.from('books').select('*').order('id', { ascending: false });
+        const { data: lData } = await db.from('reading_logs').select('*');
+        books = bData || [];
+        readingLogs = {};
+        if (lData) lData.forEach(item => { readingLogs[item.date_key] = { pages: item.pages, note: item.note }; });
+      } else {
+        statusEl.textContent = "🟡 Yerel kayıt aktif (sb_publishable_ anahtarını girerek veritabanını bağlayabilirsin)";
+        books = JSON.parse(localStorage.getItem(BOOKS_KEY)) || defaultBooks;
+        readingLogs = JSON.parse(localStorage.getItem(LOGS_KEY)) || { "2027-01-02": { pages: 10, note: "Başlangıç" } };
+        profilesList = JSON.parse(localStorage.getItem(USERS_KEY)) || [];
+        const savedSession = JSON.parse(localStorage.getItem(SESSION_KEY)) || null;
+        if (savedSession) {
+          currentUser = {
+            ...savedSession,
+            name: resolveDisplayName(savedSession.name, null),
+            role: normalizeRole(savedSession.role)
+          };
+        }
+      }
+      updateAuthUI();
+      renderLibrary();
+    }
+
+    async function loadUserProfile(authUser) {
+      if (!db || !authUser) return;
+      const { data, error } = await db
+        .from('profiles')
+        .select('id, full_name, email, role')
+        .eq('id', authUser.id)
+        .maybeSingle();
+
+      if (error) {
+        console.error('Profil okuma hatası:', error.message);
+      }
+
+      currentUser = {
+        id: authUser.id,
+        name: resolveDisplayName(data?.full_name, authUser),
+        email: data?.email || authUser.email,
+        role: normalizeRole(data?.role)
+      };
+    }
+
+    function updateAuthUI() {
+      const authBtn = document.getElementById('nav-auth-btn');
+      const adminBtn = document.getElementById('nav-admin-btn');
+      const sidebarAdmin = document.getElementById('sidebar-admin-item');
+
+      if (currentUser) {
+        authBtn.textContent = resolveDisplayName(currentUser.name, null);
+        const isAdmin = normalizeRole(currentUser.role) === 'admin';
+        adminBtn.style.display = isAdmin ? 'inline-block' : 'none';
+        sidebarAdmin.style.display = isAdmin ? 'flex' : 'none';
+      } else {
+        authBtn.textContent = 'Üyelik / Giriş';
+        adminBtn.style.display = 'none';
+        sidebarAdmin.style.display = 'none';
+      }
+    }
+
+    function openAuthModal() {
+      document.getElementById('auth-msg').textContent = '';
+      if (currentUser) {
+        const isAdmin = normalizeRole(currentUser.role) === 'admin';
+        document.getElementById('auth-logged-out-view').style.display = 'none';
+        document.getElementById('auth-logged-in-view').style.display = 'block';
+        document.getElementById('profile-name').textContent = resolveDisplayName(currentUser.name, null);
+        document.getElementById('profile-email').textContent = currentUser.email;
+        const roleEl = document.getElementById('profile-role');
+        roleEl.textContent = isAdmin ? 'Yönetici' : 'Üye';
+        roleEl.className = `role-pill ${isAdmin ? 'role-admin' : 'role-user'}`;
+        document.getElementById('profile-admin-shortcut').style.display = isAdmin ? 'inline-block' : 'none';
+      } else {
+        document.getElementById('auth-logged-out-view').style.display = 'block';
+        document.getElementById('auth-logged-in-view').style.display = 'none';
+      }
+      document.getElementById('auth-modal').classList.add('open');
+    }
+    function closeAuthModal() { document.getElementById('auth-modal').classList.remove('open'); }
+
+    function switchAuthTab(mode) {
+      authMode = mode;
+      document.getElementById('tab-login').classList.toggle('active', mode === 'login');
+      document.getElementById('tab-register').classList.toggle('active', mode === 'register');
+      document.getElementById('auth-name-group').style.display = mode === 'register' ? 'block' : 'none';
+      document.getElementById('auth-submit-btn').textContent = mode === 'login' ? 'Giriş Yap' : 'Kayıt Ol';
+      document.getElementById('auth-msg').textContent = '';
+    }
+
+    async function handleAuthSubmit(e) {
+      e.preventDefault();
+      const email = document.getElementById('auth-email').value.trim().toLowerCase();
+      const password = document.getElementById('auth-password').value;
+      const name = document.getElementById('auth-name').value.trim() || 'Üye';
+      const msgEl = document.getElementById('auth-msg');
+      msgEl.textContent = '';
+
+      if (db) {
+        if (authMode === 'login') {
+          const { data, error } = await db.auth.signInWithPassword({ email, password });
+          if (error) { msgEl.textContent = 'E-posta veya şifre hatalı.'; return; }
+          await loadUserProfile(data.user);
+        } else {
+          const { data, error } = await db.auth.signUp({
+            email, password, options: { data: { full_name: name } }
+          });
+          if (error) { msgEl.textContent = error.message; return; }
+          if (data.user) {
+            await db.from('profiles').upsert({
+              id: data.user.id,
+              full_name: name,
+              email
+            }, { onConflict: 'id' });
+            await loadUserProfile(data.user);
+          }
+        }
+      } else {
+        if (authMode === 'login') {
+          const user = profilesList.find(u => u.email.toLowerCase() === email && u.password === password);
+          if (!user) { msgEl.textContent = 'E-posta veya şifre hatalı.'; return; }
+          currentUser = { ...user, name: resolveDisplayName(user.name, null), role: normalizeRole(user.role) };
+        } else {
+          if (profilesList.some(u => u.email.toLowerCase() === email)) { msgEl.textContent = 'Bu e-posta zaten kayıtlı.'; return; }
+          const newUser = { id: Date.now(), name, email, password, role: profilesList.length === 0 ? 'admin' : 'user' };
+          profilesList.push(newUser);
+          localStorage.setItem(USERS_KEY, JSON.stringify(profilesList));
+          currentUser = newUser;
+        }
+        localStorage.setItem(SESSION_KEY, JSON.stringify(currentUser));
+      }
+
+      updateAuthUI();
+      closeAuthModal();
+    }
+
+    async function logout() {
+      if (db) await db.auth.signOut();
+      currentUser = null;
+      localStorage.removeItem(SESSION_KEY);
+      updateAuthUI();
+      closeAuthModal();
+      showLibrary();
+    }
+
+    async function showAdminPanel() {
+      if (!currentUser || normalizeRole(currentUser.role) !== 'admin') { openAuthModal(); return; }
+      currentBookId = null; hideAll();
+      document.getElementById('bc-sep').style.display = 'inline';
+      document.getElementById('bc-name').style.display = 'inline';
+      document.getElementById('bc-name').textContent = 'Yönetici Paneli';
+      document.getElementById('admin-view').style.display = 'block';
+      if (db) {
+        const { data } = await db.from('profiles').select('*');
+        profilesList = (data || []).map(p => ({
+          id: p.id,
+          name: resolveDisplayName(p.full_name, null),
+          email: p.email,
+          role: normalizeRole(p.role)
+        }));
+      }
+      renderAdminPanel();
+    }
+
+    function renderAdminPanel() {
+      document.getElementById('admin-book-count').textContent = books.length;
+      document.getElementById('admin-user-count').textContent = profilesList.length;
+
+      const bBody = document.getElementById('admin-books-tbody');
+      bBody.innerHTML = '';
+      books.forEach(b => {
+        bBody.innerHTML += `<tr>
+          <td>${b.title}</td><td>${b.author}</td>
+          <td>${b.is_reading ? '<span class="role-pill role-user">Şu anda okuyorum</span>' : '-'}</td>
+          <td style="display:flex;gap:0.5rem;">
+            <button class="nav-btn" style="padding:0.35rem 0.7rem;font-size:0.8rem;" onclick="currentBookId=${b.id};openEditCurrentBook();">Düzenle</button>
+            <button class="btn-danger" onclick="adminDeleteBook(${b.id})">Sil</button>
+          </td>
+        </tr>`;
+      });
+
+      const uBody = document.getElementById('admin-users-tbody');
+      uBody.innerHTML = '';
+      profilesList.forEach(u => {
+        const isSelf = currentUser && String(u.id) === String(currentUser.id);
+        const role = normalizeRole(u.role);
+        uBody.innerHTML += `<tr>
+          <td>${resolveDisplayName(u.name, null)}</td><td>${u.email}</td>
+          <td><span class="role-pill ${role === 'admin' ? 'role-admin' : 'role-user'}">${role === 'admin' ? 'Yönetici' : 'Üye'}</span></td>
+          <td>${isSelf ? '<small style="color:var(--text-muted);">Aktif hesap</small>' : (db ? '-' : `<button class="btn-danger" onclick="adminDeleteUser('${u.id}')">Sil</button>`)}</td>
+        </tr>`;
+      });
+    }
+
+    async function adminDeleteBook(id) {
+      if (!confirm('Kitabı silmek istediğine emin misin?')) return;
+      books = books.filter(x => x.id !== id);
+      if (db) await db.from('books').delete().eq('id', id);
+      else localStorage.setItem(BOOKS_KEY, JSON.stringify(books));
+      renderAdminPanel(); renderSidebar();
+    }
+
+    function adminDeleteUser(id) {
+      if (!confirm('Üyeyi silmek istediğine emin misin?')) return;
+      profilesList = profilesList.filter(u => String(u.id) !== String(id));
+      localStorage.setItem(USERS_KEY, JSON.stringify(profilesList));
+      renderAdminPanel();
+    }
+
+    function toggleSidebar() {
+      document.getElementById('sidebar').classList.toggle('open');
+      document.getElementById('sidebar-overlay').classList.toggle('open');
+    }
+
+    function renderSidebar() {
+      const list = document.getElementById('sidebar-list');
+      list.innerHTML = books.length ? '' : '<li style="color:var(--text-muted);font-size:0.85rem;padding:0.5rem;">Henüz kitap eklenmedi.</li>';
+      books.forEach(b => {
+        const li = document.createElement('li');
+        li.className = `sidebar-item ${currentBookId === b.id ? 'active' : ''}`;
+        li.innerHTML = `<span>${b.is_reading ? '● ' : ''}${b.title}</span><small>${b.author}</small>`;
+        li.onclick = () => { showBook(b.id); toggleSidebar(); };
+        list.appendChild(li);
+      });
+    }
+
+    function renderLibrary() {
+      const grid = document.getElementById('books-grid');
+      grid.innerHTML = '';
+      books.forEach(b => {
+        const card = document.createElement('div');
+        card.className = 'book-card';
+        card.onclick = () => showBook(b.id);
+        const badge = b.is_reading ? `<span class="reading-badge">Şu anda okuyorum</span>` : '';
+        const cover = b.cover_url ? `<img src="${b.cover_url}" alt="${b.title}">` : `<span>${b.title}</span>`;
+        card.innerHTML = `<div class="card-cover">${badge}${cover}</div><div class="card-title">${b.title}</div><div class="card-author">${b.author}</div>`;
+        grid.appendChild(card);
+      });
+      renderSidebar();
+    }
+
+    function hideAll() {
+      document.getElementById('library-view').style.display = 'none';
+      document.getElementById('detail-view').style.display = 'none';
+      document.getElementById('calendar-view').style.display = 'none';
+      document.getElementById('admin-view').style.display = 'none';
+      document.getElementById('nav-edit-btn').style.display = 'none';
+      document.getElementById('nav-cal-btn').classList.remove('active-tab');
+    }
+
+    function showLibrary() {
+      currentBookId = null; hideAll();
+      document.getElementById('bc-sep').style.display = 'none';
+      document.getElementById('bc-name').style.display = 'none';
+      document.getElementById('library-view').style.display = 'block';
+      renderLibrary();
+    }
+
+    function showBook(id) {
+      const b = books.find(x => x.id === id); if (!b) return;
+      currentBookId = id; hideAll();
+      const badge = b.is_reading ? `<span class="reading-badge">Şu anda okuyorum</span>` : '';
+      document.getElementById('detail-cover').innerHTML = `${badge}${b.cover_url ? `<img src="${b.cover_url}">` : `<span>${b.title}</span>`}`;
+      document.getElementById('detail-title').textContent = b.title;
+      document.getElementById('detail-lead').textContent = b.lead || `${b.author} tarafından kaleme alınmış eser.`;
+      document.getElementById('detail-summary').textContent = b.summary || 'Henüz özet eklenmedi.';
+      document.getElementById('detail-takeaway').textContent = b.takeaway || 'Henüz not eklenmedi.';
+      document.getElementById('bc-sep').style.display = 'inline';
+      document.getElementById('bc-name').style.display = 'inline';
+      document.getElementById('bc-name').textContent = b.title;
+      document.getElementById('nav-edit-btn').style.display = 'inline-block';
+      document.getElementById('detail-view').style.display = 'block';
+      renderSidebar();
+    }
+
+    function showCalendar() {
+      currentBookId = null; hideAll();
+      document.getElementById('bc-sep').style.display = 'inline';
+      document.getElementById('bc-name').style.display = 'inline';
+      document.getElementById('bc-name').textContent = 'Okuma Takvimi';
+      document.getElementById('nav-cal-btn').classList.add('active-tab');
+      document.getElementById('calendar-view').style.display = 'block';
+      renderCalendar();
+    }
+
+    function changeMonth(delta) {
+      calMonth += delta;
+      if (calMonth < 0) { calMonth = 11; calYear--; }
+      else if (calMonth > 11) { calMonth = 0; calYear++; }
+      renderCalendar();
+    }
+
+    function renderCalendar() {
+      document.getElementById('cal-month-title').textContent = `${monthNames[calMonth]} ${calYear}`;
+      const grid = document.getElementById('cal-grid');
+      grid.innerHTML = '';
+      const firstDay = new Date(calYear, calMonth, 1).getDay();
+      const offset = firstDay === 0 ? 6 : firstDay - 1;
+      const days = new Date(calYear, calMonth + 1, 0).getDate();
+      let total = 0, active = 0;
+
+      for (let i = 0; i < offset; i++) grid.innerHTML += '<div class="cal-day empty"></div>';
+      for (let d = 1; d <= days; d++) {
+        const key = `${calYear}-${String(calMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        const log = readingLogs[key];
+        const cell = document.createElement('div');
+        cell.className = `cal-day ${log && log.pages > 0 ? 'has-log' : ''}`;
+        cell.onclick = () => openLogModal(key, d);
+        if (log && log.pages > 0) { total += Number(log.pages); active++; }
+        cell.innerHTML = `<span class="cal-day-num">${d}</span>${log && log.pages > 0 ? `<span class="cal-pages-badge">${log.pages} sf</span>` : ''}`;
+        grid.appendChild(cell);
+      }
+      document.getElementById('stat-month-pages').textContent = `${total} sf`;
+      document.getElementById('stat-active-days').textContent = `${active} gün`;
+    }
+
+    function openLogModal(key, day) {
+      selectedDateKey = key;
+      const log = readingLogs[key];
+      document.getElementById('log-modal-title').textContent = `${day} ${monthNames[calMonth]} ${calYear}`;
+      document.getElementById('log-pages').value = log ? log.pages : '';
+      document.getElementById('log-note').value = log && log.note ? log.note : '';
+      document.getElementById('log-delete-btn').style.display = log ? 'inline-block' : 'none';
+      document.getElementById('log-modal').classList.add('open');
+    }
+    function closeLogModal() { document.getElementById('log-modal').classList.remove('open'); }
+
+    async function saveDayLog(e) {
+      e.preventDefault();
+      const pages = Number(document.getElementById('log-pages').value);
+      const note = document.getElementById('log-note').value.trim();
+      if (pages <= 0) { delete readingLogs[selectedDateKey]; if (db) await db.from('reading_logs').delete().eq('date_key', selectedDateKey); }
+      else { readingLogs[selectedDateKey] = { pages, note }; if (db) await db.from('reading_logs').upsert({ date_key: selectedDateKey, pages, note }); }
+      if (!db) localStorage.setItem(LOGS_KEY, JSON.stringify(readingLogs));
+      closeLogModal(); renderCalendar();
+    }
+
+    async function deleteDayLog() {
+      delete readingLogs[selectedDateKey];
+      if (db) await db.from('reading_logs').delete().eq('date_key', selectedDateKey);
+      else localStorage.setItem(LOGS_KEY, JSON.stringify(readingLogs));
+      closeLogModal(); renderCalendar();
+    }
+
+    function handleFileSelect(e) {
+      const f = e.target.files[0]; if (!f) return;
+      const r = new FileReader();
+      r.onload = ev => { uploadedCoverBase64 = ev.target.result; document.getElementById('cover-url').value = ''; updatePreview(uploadedCoverBase64); };
+      r.readAsDataURL(f);
+    }
+    function handleUrlPreview() { uploadedCoverBase64 = ''; document.getElementById('cover-file').value = ''; updatePreview(document.getElementById('cover-url').value.trim()); }
+    function updatePreview(src) { document.getElementById('cover-preview').innerHTML = src ? `<img src="${src}">` : 'Önizleme'; }
+
+    function openAddModal() {
+      document.getElementById('form-title').textContent = 'Yeni Kitap Ekle';
+      document.getElementById('book-form').reset();
+      document.getElementById('edit-id').value = '';
+      document.getElementById('book-is-reading').checked = false;
+      document.getElementById('delete-btn').style.display = 'none';
+      uploadedCoverBase64 = ''; updatePreview('');
+      document.getElementById('form-modal').classList.add('open');
+    }
+
+    function openEditCurrentBook() {
+      const b = books.find(x => x.id === currentBookId); if (!b) return;
+      document.getElementById('form-title').textContent = 'Kitabı Düzenle';
+      document.getElementById('edit-id').value = b.id;
+      document.getElementById('book-title').value = b.title;
+      document.getElementById('book-author').value = b.author;
+      document.getElementById('book-is-reading').checked = Boolean(b.is_reading);
+      document.getElementById('book-lead').value = b.lead || '';
+      document.getElementById('book-summary').value = b.summary || '';
+      document.getElementById('book-takeaway').value = b.takeaway || '';
+      uploadedCoverBase64 = (b.cover_url && b.cover_url.startsWith('data:')) ? b.cover_url : '';
+      document.getElementById('cover-url').value = uploadedCoverBase64 ? '' : (b.cover_url || '');
+      updatePreview(b.cover_url);
+      document.getElementById('delete-btn').style.display = 'inline-block';
+      document.getElementById('form-modal').classList.add('open');
+    }
+
+    function closeFormModal() { document.getElementById('form-modal').classList.remove('open'); }
+    async function saveBook(e) {
+      e.preventDefault();
+
+      const editId = document.getElementById('edit-id').value;
+      const title = document.getElementById('book-title').value.trim();
+      const author = document.getElementById('book-author').value.trim();
+      const coverUrl = uploadedCoverBase64 || document.getElementById('cover-url').value.trim();
+      const isReading = document.getElementById('book-is-reading').checked;
+      const lead = document.getElementById('book-lead').value.trim();
+      const summary = document.getElementById('book-summary').value.trim();
+      const takeaway = document.getElementById('book-takeaway').value.trim();
+
+      if (!title || !author) {
+        alert('Kitap adı ve yazar alanları zorunludur.');
+        return;
+      }
+
+      const bookData = {
+        id: editId ? Number(editId) : Date.now(),
+        title,
+        author,
+        cover_url: coverUrl,
+        is_reading: isReading,
+        lead,
+        summary,
+        takeaway
+      };
+
+      if (db) {
+        const { data: { session } } = await db.auth.getSession();
+        if (!session) {
+          alert('Veritabanına kitap kaydetmek için giriş yapmalısın.');
+          openAuthModal();
+          return;
+        }
+
+        if (currentUser && normalizeRole(currentUser.role) !== 'admin') {
+          alert('Kitap eklemek veya düzenlemek için yönetici (admin) yetkisi gerekiyor.');
+          return;
+        }
+
+        const { data, error } = await db
+          .from('books')
+          .upsert(bookData, { onConflict: 'id' })
+          .select()
+          .single();
+
+        if (error) {
+          console.error('Supabase kitap kayıt hatası:', error);
+          alert('Veritabanına kayıt hatası: ' + error.message);
+          return;
+        }
+
+        const savedBook = data || bookData;
+        if (editId) {
+          const idx = books.findIndex(x => x.id === Number(editId));
+          if (idx !== -1) books[idx] = savedBook;
+          else books.unshift(savedBook);
+        } else {
+          books.unshift(savedBook);
+        }
+      } else {
+        if (editId) {
+          const idx = books.findIndex(x => x.id === Number(editId));
+          if (idx !== -1) books[idx] = bookData;
+          else books.unshift(bookData);
+        } else {
+          books.unshift(bookData);
+        }
+        localStorage.setItem(BOOKS_KEY, JSON.stringify(books));
+      }
+
+      closeFormModal();
+      showBook(bookData.id);
+    }
+
+    async function deleteCurrentBook() {
+      if (!currentBookId || !confirm('Bu kitabı silmek istediğine emin misin?')) return;
+      books = books.filter(x => x.id !== currentBookId);
+      if (db) await db.from('books').delete().eq('id', currentBookId);
+      else localStorage.setItem(BOOKS_KEY, JSON.stringify(books));
+      closeFormModal(); showLibrary();
+    }
+
+    loadInitialData();
+  </script>
+</body>
+</html>
