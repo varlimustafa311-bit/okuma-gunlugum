@@ -572,13 +572,14 @@
           if (document.getElementById('auth-modal').classList.contains('open')) {
             openAuthModal();
           }
+          await refreshUserData(nextSession?.user?.id || null);
+          renderLibrary();
+          if (document.getElementById('calendar-view').style.display === 'block') {
+            renderCalendar();
+          }
         });
 
-        const { data: bData } = await db.from('books').select('*').order('id', { ascending: false });
-        const { data: lData } = await db.from('reading_logs').select('*');
-        books = bData || [];
-        readingLogs = {};
-        if (lData) lData.forEach(item => { readingLogs[item.date_key] = { pages: item.pages, note: item.note }; });
+        await refreshUserData(session?.user?.id || null);
       } else {
         statusEl.textContent = "🟡 Yerel kayıt aktif (sb_publishable_ anahtarını girerek veritabanını bağlayabilirsin)";
         books = JSON.parse(localStorage.getItem(BOOKS_KEY)) || defaultBooks;
@@ -595,6 +596,35 @@
       }
       updateAuthUI();
       renderLibrary();
+    }
+
+    async function refreshUserData(uid) {
+      if (!db) return;
+      if (!uid) {
+        books = [];
+        readingLogs = {};
+        return;
+      }
+
+      const { data: bData, error: bErr } = await db
+        .from('books')
+        .select('*')
+        .eq('user_id', uid)
+        .order('id', { ascending: false });
+
+      const { data: lData, error: lErr } = await db
+        .from('reading_logs')
+        .select('*')
+        .eq('user_id', uid);
+
+      if (bErr) console.error('Kitap okuma hatası:', bErr);
+      if (lErr) console.error('Takvim okuma hatası:', lErr);
+
+      books = bData || [];
+      readingLogs = {};
+      (lData || []).forEach(item => {
+        readingLogs[item.date_key] = { pages: item.pages, note: item.note };
+      });
     }
 
     async function loadUserProfile(authUser) {
@@ -676,6 +706,7 @@
           const { data, error } = await db.auth.signInWithPassword({ email, password });
           if (error) { msgEl.textContent = 'E-posta veya şifre hatalı.'; return; }
           await loadUserProfile(data.user);
+          await refreshUserData(data.user.id);
         } else {
           const { data, error } = await db.auth.signUp({
             email, password, options: { data: { full_name: name } }
@@ -688,6 +719,7 @@
               email
             }, { onConflict: 'id' });
             await loadUserProfile(data.user);
+            await refreshUserData(data.user.id);
           }
         }
       } else {
@@ -706,12 +738,15 @@
       }
 
       updateAuthUI();
+      renderLibrary();
       closeAuthModal();
     }
 
     async function logout() {
       if (db) await db.auth.signOut();
       currentUser = null;
+      books = [];
+      readingLogs = {};
       localStorage.removeItem(SESSION_KEY);
       updateAuthUI();
       closeAuthModal();
@@ -769,9 +804,13 @@
 
     async function adminDeleteBook(id) {
       if (!confirm('Kitabı silmek istediğine emin misin?')) return;
+      if (db) {
+        const { error } = await db.from('books').delete().eq('id', id);
+        if (error) { alert('Silme hatası: ' + error.message); return; }
+      } else {
+        localStorage.setItem(BOOKS_KEY, JSON.stringify(books.filter(x => x.id !== id)));
+      }
       books = books.filter(x => x.id !== id);
-      if (db) await db.from('books').delete().eq('id', id);
-      else localStorage.setItem(BOOKS_KEY, JSON.stringify(books));
       renderAdminPanel(); renderSidebar();
     }
 
@@ -802,6 +841,11 @@
     function renderLibrary() {
       const grid = document.getElementById('books-grid');
       grid.innerHTML = '';
+      if (!books.length) {
+        grid.innerHTML = '<p style="color:var(--text-muted);">Henüz kitap yok. Giriş yapıp <strong>+ Kitap Ekle</strong> ile kendi arşivini oluşturabilirsin.</p>';
+        renderSidebar();
+        return;
+      }
       books.forEach(b => {
         const card = document.createElement('div');
         card.className = 'book-card';
@@ -904,16 +948,41 @@
       e.preventDefault();
       const pages = Number(document.getElementById('log-pages').value);
       const note = document.getElementById('log-note').value.trim();
-      if (pages <= 0) { delete readingLogs[selectedDateKey]; if (db) await db.from('reading_logs').delete().eq('date_key', selectedDateKey); }
-      else { readingLogs[selectedDateKey] = { pages, note }; if (db) await db.from('reading_logs').upsert({ date_key: selectedDateKey, pages, note }); }
-      if (!db) localStorage.setItem(LOGS_KEY, JSON.stringify(readingLogs));
+
+      if (db) {
+        const { data: { session } } = await db.auth.getSession();
+        if (!session) { alert('Takvim kaydı için giriş yapmalısın.'); openAuthModal(); return; }
+        const uid = session.user.id;
+
+        if (pages <= 0) {
+          const { error } = await db.from('reading_logs').delete().eq('user_id', uid).eq('date_key', selectedDateKey);
+          if (error) { alert('Silme hatası: ' + error.message); return; }
+          delete readingLogs[selectedDateKey];
+        } else {
+          const { error } = await db
+            .from('reading_logs')
+            .upsert({ user_id: uid, date_key: selectedDateKey, pages, note }, { onConflict: 'user_id,date_key' });
+          if (error) { alert('Takvim kayıt hatası: ' + error.message); return; }
+          readingLogs[selectedDateKey] = { pages, note };
+        }
+      } else {
+        if (pages <= 0) delete readingLogs[selectedDateKey];
+        else readingLogs[selectedDateKey] = { pages, note };
+        localStorage.setItem(LOGS_KEY, JSON.stringify(readingLogs));
+      }
       closeLogModal(); renderCalendar();
     }
 
     async function deleteDayLog() {
+      if (db) {
+        const { data: { session } } = await db.auth.getSession();
+        if (!session) { openAuthModal(); return; }
+        const { error } = await db.from('reading_logs').delete().eq('user_id', session.user.id).eq('date_key', selectedDateKey);
+        if (error) { alert('Silme hatası: ' + error.message); return; }
+      } else {
+        localStorage.setItem(LOGS_KEY, JSON.stringify(readingLogs));
+      }
       delete readingLogs[selectedDateKey];
-      if (db) await db.from('reading_logs').delete().eq('date_key', selectedDateKey);
-      else localStorage.setItem(LOGS_KEY, JSON.stringify(readingLogs));
       closeLogModal(); renderCalendar();
     }
 
@@ -954,46 +1023,29 @@
     }
 
     function closeFormModal() { document.getElementById('form-modal').classList.remove('open'); }
+
     async function saveBook(e) {
       e.preventDefault();
-
       const editId = document.getElementById('edit-id').value;
       const title = document.getElementById('book-title').value.trim();
       const author = document.getElementById('book-author').value.trim();
-      const coverUrl = uploadedCoverBase64 || document.getElementById('cover-url').value.trim();
-      const isReading = document.getElementById('book-is-reading').checked;
-      const lead = document.getElementById('book-lead').value.trim();
-      const summary = document.getElementById('book-summary').value.trim();
-      const takeaway = document.getElementById('book-takeaway').value.trim();
-
-      if (!title || !author) {
-        alert('Kitap adı ve yazar alanları zorunludur.');
-        return;
-      }
+      if (!title || !author) { alert('Kitap adı ve yazar alanları zorunludur.'); return; }
 
       const bookData = {
         id: editId ? Number(editId) : Date.now(),
         title,
         author,
-        cover_url: coverUrl,
-        is_reading: isReading,
-        lead,
-        summary,
-        takeaway
+        cover_url: uploadedCoverBase64 || document.getElementById('cover-url').value.trim(),
+        is_reading: document.getElementById('book-is-reading').checked,
+        lead: document.getElementById('book-lead').value.trim(),
+        summary: document.getElementById('book-summary').value.trim(),
+        takeaway: document.getElementById('book-takeaway').value.trim()
       };
 
       if (db) {
         const { data: { session } } = await db.auth.getSession();
-        if (!session) {
-          alert('Veritabanına kitap kaydetmek için giriş yapmalısın.');
-          openAuthModal();
-          return;
-        }
-
-        if (currentUser && normalizeRole(currentUser.role) !== 'admin') {
-          alert('Kitap eklemek veya düzenlemek için yönetici (admin) yetkisi gerekiyor.');
-          return;
-        }
+        if (!session) { alert('Veritabanına kitap kaydetmek için giriş yapmalısın.'); openAuthModal(); return; }
+        bookData.user_id = session.user.id;
 
         const { data, error } = await db
           .from('books')
@@ -1006,35 +1058,26 @@
           alert('Veritabanına kayıt hatası: ' + error.message);
           return;
         }
-
         const savedBook = data || bookData;
-        if (editId) {
-          const idx = books.findIndex(x => x.id === Number(editId));
-          if (idx !== -1) books[idx] = savedBook;
-          else books.unshift(savedBook);
-        } else {
-          books.unshift(savedBook);
-        }
+        if (editId) { const idx = books.findIndex(x => x.id === Number(editId)); if (idx !== -1) books[idx] = savedBook; else books.unshift(savedBook); }
+        else books.unshift(savedBook);
       } else {
-        if (editId) {
-          const idx = books.findIndex(x => x.id === Number(editId));
-          if (idx !== -1) books[idx] = bookData;
-          else books.unshift(bookData);
-        } else {
-          books.unshift(bookData);
-        }
+        if (editId) { const idx = books.findIndex(x => x.id === Number(editId)); if (idx !== -1) books[idx] = bookData; else books.unshift(bookData); }
+        else books.unshift(bookData);
         localStorage.setItem(BOOKS_KEY, JSON.stringify(books));
       }
-
-      closeFormModal();
-      showBook(bookData.id);
+      closeFormModal(); showBook(bookData.id);
     }
 
     async function deleteCurrentBook() {
       if (!currentBookId || !confirm('Bu kitabı silmek istediğine emin misin?')) return;
+      if (db) {
+        const { error } = await db.from('books').delete().eq('id', currentBookId);
+        if (error) { alert('Silme hatası: ' + error.message); return; }
+      } else {
+        localStorage.setItem(BOOKS_KEY, JSON.stringify(books.filter(x => x.id !== currentBookId)));
+      }
       books = books.filter(x => x.id !== currentBookId);
-      if (db) await db.from('books').delete().eq('id', currentBookId);
-      else localStorage.setItem(BOOKS_KEY, JSON.stringify(books));
       closeFormModal(); showLibrary();
     }
 
